@@ -21,7 +21,7 @@ public class WavChunk {
         return id;
     }
 
-    public byte[] getBytes() {
+    public byte[] getPayload() {
         return payload;
     }
 }

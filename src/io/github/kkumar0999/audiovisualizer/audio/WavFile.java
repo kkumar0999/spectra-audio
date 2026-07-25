@@ -5,12 +5,11 @@ import java.io.FileInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
 import java.util.Map;
 import java.util.HashMap;
+import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readInt32;
 
-import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.*;
-
+//TODO cleanup, add docs, add custom exception messaging
 /**
  * @author Krish Kumar
  * @since July 2, 2026
@@ -24,7 +23,7 @@ public class WavFile {
     /**
      * The size of the WAV file in bytes.
      */
-    private long fileSize;
+    private final long fileSize;
 
     /**
      * A map storing all the different chunks in the WAV file.
@@ -45,7 +44,10 @@ public class WavFile {
         this.filePath = filePath;
         chunks = new HashMap<>();
 
-        parseData(parsers);
+        File f = new File(filePath);
+        fileSize = f.length();
+
+        parseData(f, parsers);
     }
 
     public static Builder parse(String filePath) {
@@ -60,12 +62,20 @@ public class WavFile {
             this.filePath = filePath;
 
             parsers = new HashMap<>();
-            parsers.put("fmt ", (id, payload) -> new FormatChunk(payload));
-            parsers.put("data", (id, payload) -> new DataChunk(payload));
+            parsers.put("fmt", (id, payload) -> new FormatChunk(payload));
         }
 
         public Builder registerChunk(String chunkId, ChunkParser<?> parser) {
-            String key = String.format("%-4s", chunkId);    //Ensures 4 char alignment
+            if(chunkId == null) {
+                throw new IllegalArgumentException("Invalid chunk ID: Chunk ID cannot be null");
+            }
+
+            String key = chunkId.trim();
+            if(key.length() > 4 || key.isEmpty()) {
+                throw new IllegalArgumentException("Invalid chunk ID: Must be 1 to 4 characters, but got " +
+                        chunkId + " (raw length: " + chunkId.length() + ", trimmed length: " + key.length() + ")");
+            }
+
             parsers.put(key, parser);
             return this;
         }
@@ -75,10 +85,7 @@ public class WavFile {
         }
     }
 
-    private void parseData(Map<String, ChunkParser<?>> chunkParsers) throws IOException {
-        File f = new File(filePath);
-        fileSize = f.length();
-
+    private void parseData(File f, Map<String, ChunkParser<?>> chunkParsers) throws IOException {
         try(FileInputStream fis = new FileInputStream(f);
             DataInputStream dis = new DataInputStream(fis)) {
 
@@ -105,7 +112,7 @@ public class WavFile {
                 dis.readFully(chunkHeader);
 
                 String chunkId = new String(chunkHeader, 0, 4, StandardCharsets.US_ASCII);
-                int chunkSize = readInt(chunkHeader, 4);
+                int chunkSize = readInt32(chunkHeader, 4);
 
                 byte[] payload = new byte[chunkSize];
                 dis.readFully(payload);
@@ -126,7 +133,7 @@ public class WavFile {
 
                 ChunkParser<?> parser = chunkParsers.getOrDefault(
                         chunkId,
-                        (id, bytes) -> new WavChunk(id.trim(), bytes)
+                        WavChunk::new
                 );
 
                 String key = chunkId.trim();
@@ -153,11 +160,12 @@ public class WavFile {
         return fileSize;
     }
 
-    /**
-     *
-     * @return
-     */
-    public Map<String, WavChunk> getChunks() {
-        return Collections.unmodifiableMap(chunks);
+    public String getFilePath() {
+        return filePath;
+    }
+
+    //TODO finish
+    public WavChunk getChunk(String id) {
+        return null;
     }
 }

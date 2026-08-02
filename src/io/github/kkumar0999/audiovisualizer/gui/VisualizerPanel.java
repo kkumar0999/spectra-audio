@@ -6,46 +6,122 @@ import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import io.github.kkumar0999.audiovisualizer.audio.AudioData;
+import io.github.kkumar0999.audiovisualizer.audio.FormatChunk;
+import io.github.kkumar0999.audiovisualizer.util.FFT;
 
 //since jul 30
 public class VisualizerPanel extends JPanel {
-    private int barCount;
-    private final int[] barHeights;
-    private final Timer tm;
+    private FormatChunk fmt;
+    private AudioData audioData;
+    private final int barCount = 32;
+    private final int windowSize = 512; //Rule of thumb: you get n/2 useful bins
+    private final float[] barHeights;
+    private double currentSeconds;
 
     public VisualizerPanel() {
-        barCount = 100;
-        barHeights = new int[barCount];
+        audioData = null;
+        currentSeconds = 0.0;
+        barHeights = new float[barCount];
 
         setBackground(new Color(30, 30, 30));
-        tm = new Timer(33, e -> {
-            updateBarHeights();
-            repaint();
-        });
     }
 
-    public void startVisualizer() {
-        tm.start();
+    public void initializeData(FormatChunk fmt, AudioData audioData) {
+        this.fmt = fmt;
+        this.audioData = audioData;
+        resetBarHeights();
+        repaint();
     }
 
-    public void stopVisualizer() {
-        tm.stop();
+    public void update(double currentSeconds) {
+        this.currentSeconds = currentSeconds;
+        updateBarHeights();
+        repaint();
     }
 
-    public void setBarCount(int barCount) {
-        this.barCount = barCount;
-    }
-
-    public void resetBarHeights() {
+    private void resetBarHeights() {
         for(int i = 0; i < barCount; i++) {
             barHeights[i] = 0;
         }
     }
 
     private void updateBarHeights() {
-        for(int i = 0; i < barCount; i++) {
-            barHeights[i] = (int)(Math.random() * (getHeight()-10));
+        long sampleRate = fmt.getSampleRate();
+        int frameIndex = (int)(currentSeconds * sampleRate);
+
+        float[] real = new float[windowSize];
+        float[] imag = new float[windowSize];
+
+        for(int i = 0; i < windowSize; i++) {
+            int idx = frameIndex + i;
+            if(idx < audioData.getChannel(0).length) {
+                real[i] = audioData.getChannel(0)[idx];
+            }
+            else {
+                real[i] = 0.0f;
+            }
         }
+
+        FFT.fft(real, imag);
+
+        float[] magnitudes = new float[windowSize / 2];
+        for(int i = 0; i < magnitudes.length; i++) {
+            magnitudes[i] = (float) Math.sqrt(real[i] * real[i] + imag[i] * imag[i]);
+        }
+
+        int magsPerBar = magnitudes.length / barCount;
+        for(int i = 0; i < barCount; i++) {
+            int start = i * magsPerBar;
+            int end = start + magsPerBar;
+            barHeights[i] = getAverage(magnitudes, start, end);
+        }
+    }
+
+    //TODO implement sliding
+    private void updateBarHeightsSliding() {
+        long sampleRate = fmt.getSampleRate();
+        int frameIndex = (int)(currentSeconds * sampleRate);
+
+        //TODO make work for multi-channels
+        float[] channel = new float[audioData.getChannel(0).length];
+        int numChannels = audioData.getNumChannels();
+        for(int ch = 0; ch < numChannels; ch++) {
+            float[] chan = audioData.getChannel(ch);
+            for(int i = 0; i < chan.length; i++) {
+                channel[i] += chan[i];
+            }
+        }
+
+        for(int i = 0; i < channel.length; i++) {
+            channel[i] /= numChannels;
+        }
+
+        for(int i = 0; i < barCount; i++) {
+            int startBound = frameIndex + i * windowSize;
+            int endBound = Math.min(startBound + windowSize, channel.length);
+            barHeights[i] = getMaximumValue(channel, startBound, endBound);
+        }
+    }
+
+    private float getAverage(float[] arr, int start, int end) {
+        float total = 0.0f;
+        for(int i = start; i < end; i++) {
+            total += arr[i];
+        }
+
+        return total / (end - start + 1);
+    }
+
+    private float getMaximumValue(float[] arr, int start, int end) {
+        float max = 0.0f;
+        for(int i = start; i < end; i++) {
+            if(arr[i] > max) {
+                max = arr[i];
+            }
+        }
+
+        return max;
     }
 
     @Override
@@ -56,16 +132,16 @@ public class VisualizerPanel extends JPanel {
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
         int width = getWidth();
-        int height = getHeight();
+        int height = getHeight() - 50;
         int barWidth = (width / barCount) - 2;
 
         g2d.setColor(Color.WHITE);
         for(int i = 0; i < barCount; i++) {
-            int barHeight = barHeights[i] + 5;
+            int barHeight = (int)(barHeights[i] * height);
             int x = i * (barWidth + 2);
-            int y = height - barHeight;
+            int y = height - (barHeight + 5);
 
-            g2d.fillRect(x, y, barWidth, barHeight);
+            g2d.fillRect(x, y, barWidth, barHeight + 5);
         }
     }
 }

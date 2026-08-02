@@ -24,7 +24,7 @@ public class Main {
         MainPanel p = new MainPanel(f);
         f.add(p);
 
-        f.setSize(Toolkit.getDefaultToolkit().getScreenSize());
+        f.setSize(1200, 500);
         f.setLocationRelativeTo(null);
         f.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         f.setVisible(true);
@@ -62,15 +62,37 @@ class MainPanel extends JPanel {
 
         setLayout(new BorderLayout());
 
+        JPanel topPan = getTopPanel();
         visPan = new VisualizerPanel();
         ControlPanel controlPan = new ControlPanel();
 
+        add(topPan, BorderLayout.NORTH);
         add(visPan, BorderLayout.CENTER);
         add(controlPan, BorderLayout.SOUTH);
     }
 
-    private void loadWavData() {
-        FormatChunk fmt = (FormatChunk) audioFile.getChunk("fmt");
+    private JPanel getTopPanel() {
+        JPanel pan = new JPanel();
+        pan.setBackground(new Color(30, 30, 30));
+
+        JLabel songTitle = new JLabel("No song selected");
+        songTitle.setForeground(Color.WHITE);
+        songTitle.setFont(new Font("SansSerif", Font.BOLD, 25));
+
+        Timer refresh = new Timer(33, e -> {
+            if(file == null) {
+                return;
+            }
+
+            songTitle.setText("Selected: " + file.getName() + " (" + file.getAbsolutePath() + ")");
+        });
+
+        pan.add(songTitle);
+        refresh.start();
+        return pan;
+    }
+
+    private void loadWavData(FormatChunk fmt) {
         WavChunk data = audioFile.getChunk("data");
         long sampleRate = fmt.getSampleRate();
         int bitsPerSample = fmt.getBitsPerSample();
@@ -125,15 +147,17 @@ class MainPanel extends JPanel {
                 timeStamp.setText(formatTime(targetSeconds) + "/" + formatTime(durationSeconds));
             });
 
-            playbackTimer = new Timer(50, e -> {
+            playbackTimer = new Timer(33, e -> {
                 if(!songSlider.getValueIsAdjusting()) {
                     long pos = clip.getMicrosecondPosition();
                     long totalLen = clip.getMicrosecondLength();
                     long wrappedPos = (totalLen > 0) ? pos % totalLen : pos;
 
                     int millis = (int) Math.round((double) wrappedPos / 1000);
+                    double seconds = (double) wrappedPos / 1000000;
                     songSlider.setValue(millis);
-                    timeStamp.setText(formatTime((double) wrappedPos / 1000000) + "/" + formatTime(durationSeconds));
+                    timeStamp.setText(formatTime(seconds) + "/" + formatTime(durationSeconds));
+                    visPan.update(seconds);
                 }
             });
 
@@ -144,13 +168,11 @@ class MainPanel extends JPanel {
                     clip.start();
                     clip.loop(Clip.LOOP_CONTINUOUSLY);
                     playbackTimer.start();
-                    visPan.startVisualizer();
                 }
                 else {
                     play.setText("Play");
                     clip.stop();
                     playbackTimer.stop();
-                    visPan.stopVisualizer();
                 }
             });
             play.setEnabled(false);
@@ -174,9 +196,8 @@ class MainPanel extends JPanel {
 
                             play.setEnabled(true);
 
-                            visPan.stopVisualizer();
-                            visPan.resetBarHeights();
-                            visPan.repaint();
+                            FormatChunk fmt = (FormatChunk) audioFile.getChunk("fmt");
+                            visPan.initializeData(fmt, audioData);
 
                             durationSeconds = audioData.getDurationSeconds();
                             int durationMillis = (int) Math.round(durationSeconds * 1000);
@@ -185,7 +206,7 @@ class MainPanel extends JPanel {
 
                             timeStamp.setText("0:00/" + formatTime(durationSeconds));
 
-                            loadWavData();
+                            loadWavData(fmt);
                             file = selectedFile;
                         }
                         catch(IOException ex) {

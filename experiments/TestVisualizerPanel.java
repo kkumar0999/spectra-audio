@@ -9,8 +9,6 @@ public class TestVisualizerPanel {
         VisualizerPanel p = new VisualizerPanel();
         f.add(p);
 
-        p.startVisualizer();
-
         f.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         f.setSize(800, 500);
         f.setLocationRelativeTo(null);

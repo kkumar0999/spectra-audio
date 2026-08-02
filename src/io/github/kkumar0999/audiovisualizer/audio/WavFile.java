@@ -62,9 +62,10 @@ public class WavFile {
             this.filePath = filePath;
 
             parsers = new HashMap<>();
-            parsers.put("fmt", (id, payload) -> new FormatChunk(payload));
+            parsers.put("fmt ", (id, payload) -> new FormatChunk(payload));
         }
 
+        //TODO fix trimming
         public Builder registerChunk(String chunkId, ChunkParser<?> parser) {
             if(chunkId == null) {
                 throw new IllegalArgumentException("Invalid chunk ID: Chunk ID cannot be null");
@@ -76,11 +77,11 @@ public class WavFile {
                         chunkId + " (raw length: " + chunkId.length() + ", trimmed length: " + key.length() + ")");
             }
 
-            parsers.put(key, parser);
+            parsers.put(chunkId.substring(0, 4), parser); //Substring to keep the actual ID
             return this;
         }
 
-        public WavFile build() throws IOException {
+        public WavFile finish() throws IOException {
             return new WavFile(filePath, parsers);
         }
     }
@@ -166,6 +167,6 @@ public class WavFile {
 
     //TODO finish
     public WavChunk getChunk(String id) {
-        return null;
+        return chunks.getOrDefault(id, null);
     }
 }

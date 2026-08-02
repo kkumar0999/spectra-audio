@@ -14,6 +14,7 @@ import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readFloat64
 public class AudioData {
     private final FormatChunk fmt;
     private final float[][] channels;
+    private final double durationSeconds;
 
     public AudioData(WavFile wavFile) {
         fmt = (FormatChunk) wavFile.getChunk("fmt");
@@ -21,6 +22,18 @@ public class AudioData {
         WavChunk dataChunk = wavFile.getChunk("data");
         byte[] dataBytes = dataChunk.getPayload();
         channels = decodeChannels(dataBytes);
+        durationSeconds = calculateDuration(dataBytes);
+    }
+
+    private double calculateDuration(byte[] rawBytes) {
+        int numChannels = fmt.getNumChannels();
+        int bitsPerSample = fmt.getBitsPerSample();
+        int bytesPerSample = bitsPerSample / 8;
+        int frameSize = numChannels * bytesPerSample;
+        int totalFrames = rawBytes.length / frameSize;
+        long sampleRate = fmt.getSampleRate();
+
+        return (double) totalFrames / sampleRate;
     }
 
     private float[][] decodeChannels(byte[] rawBytes) {
@@ -29,7 +42,7 @@ public class AudioData {
         int bitsPerSample = fmt.getBitsPerSample();
         int bytesPerSample = bitsPerSample / 8;
         int frameSize = numChannels * bytesPerSample;   //Bytes required for one frame
-        int totalFrames = rawBytes.length / frameSize;  //Total frame
+        int totalFrames = rawBytes.length / frameSize;  //Total frames
 
         float[][] channels = new float[numChannels][totalFrames];
 
@@ -46,9 +59,8 @@ public class AudioData {
         return channels;
     }
 
-    //TODO add extensible format after bigger fmt chunks are implemented
     private float convertBytesToFloat(byte[] rawBytes, int byteIndex, int bitsPerSample, AudioEncoding encoding) {
-        float result = 0.0f;
+        float result;
 
         //Uncompressed PCM Integer Audio
         if(encoding == AudioEncoding.PCM) {
@@ -71,7 +83,7 @@ public class AudioData {
                 default -> throw new IllegalArgumentException("Unsupported float bit depth: " + bitsPerSample);
             }
         }
-        //TODO add extensible
+        //TODO add other
         else {
             throw new IllegalArgumentException("Unsupported audio format type: " + encoding);
         }
@@ -79,7 +91,15 @@ public class AudioData {
         return result;
     }
 
+    public float[] getChannel(int index) {
+        return channels[index];
+    }
+
     public int getNumChannels() {
         return channels.length;
+    }
+
+    public double getDurationSeconds() {
+        return durationSeconds;
     }
 }

@@ -4,10 +4,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.HashMap;
-import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readInt32;
+import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readUInt32;
 
 //TODO cleanup, add docs, add custom exception messaging
 /**
@@ -113,14 +114,7 @@ public class WavFile {
                 dis.readFully(chunkHeader);
 
                 String chunkId = new String(chunkHeader, 0, 4, StandardCharsets.US_ASCII);
-                int chunkSize = readInt32(chunkHeader, 4);
-
-                byte[] payload = new byte[chunkSize];
-                dis.readFully(payload);
-
-                if(chunkSize % 2 == 1) {
-                    dis.skipBytes(1);
-                }
+                long chunkSize = readUInt32(chunkHeader, 4);
 
                 if(chunkId.equals("fmt ")) {
                     foundFmt = true;
@@ -130,6 +124,27 @@ public class WavFile {
                         throw new IOException("Malformed WAV file: Found 'data' chunk before 'fmt ' chunk.");
                     }
                     foundData = true;
+                }
+
+                byte[] payload;
+                if(chunkId.equals("data") && chunkSize == 4294967295L) {
+                    ByteArrayOutputStream audioBuf = new ByteArrayOutputStream();
+                    byte[] tempBlock = new byte[4096];
+                    int bytesRead;
+
+                    while((bytesRead = dis.read(tempBlock)) != -1) {
+                        audioBuf.write(tempBlock, 0, bytesRead);
+                    }
+
+                    payload = audioBuf.toByteArray();
+                }
+                else {
+                    payload = new byte[(int) chunkSize];
+                    dis.readFully(payload);
+                }
+
+                if(chunkSize % 2 == 1) {
+                    dis.skipBytes(1);
                 }
 
                 ChunkParser<?> parser = chunkParsers.getOrDefault(

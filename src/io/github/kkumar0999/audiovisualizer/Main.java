@@ -77,7 +77,7 @@ class MainPanel extends JPanel {
 
         JLabel songTitle = new JLabel("No song selected");
         songTitle.setForeground(Color.WHITE);
-        songTitle.setFont(new Font("SansSerif", Font.BOLD, 25));
+        songTitle.setFont(new Font("Andale Mono", Font.PLAIN, 20));
 
         Timer refresh = new Timer(33, e -> {
             if(file == null) {
@@ -130,7 +130,7 @@ class MainPanel extends JPanel {
 
             JLabel timeStamp = new JLabel("0:00/0:00");
             timeStamp.setForeground(Color.WHITE);
-            timeStamp.setFont(new Font("SansSerif", Font.BOLD, 25));
+            timeStamp.setFont(new Font("Andale Mono", Font.PLAIN, 25));
 
             JSlider songSlider = new JSlider(0, 100, 0);
             songSlider.addMouseListener(new MouseAdapter() {
@@ -176,6 +176,7 @@ class MainPanel extends JPanel {
                 }
             });
             play.setEnabled(false);
+            play.setFont(new Font("Menlo", Font.PLAIN, 12));
 
             JButton selectFile = new JButton("Choose a file");
             selectFile.addActionListener(e -> {
@@ -204,6 +205,11 @@ class MainPanel extends JPanel {
                             songSlider.setMaximum(durationMillis);
                             songSlider.setValue(0);
 
+                            if(file != null) {
+                                play.setText("Play");
+                                clip.stop();
+                                playbackTimer.stop();
+                            }
                             timeStamp.setText("0:00/" + formatTime(durationSeconds));
 
                             loadWavData(fmt);
@@ -215,6 +221,7 @@ class MainPanel extends JPanel {
                     }
                 }
             });
+            selectFile.setFont(new Font("Menlo", Font.PLAIN, 12));
 
             add(selectFile);
             add(play);

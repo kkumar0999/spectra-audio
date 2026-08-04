@@ -6,41 +6,62 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.BasicStroke;
+import java.awt.Toolkit;
 import java.awt.geom.Path2D;
+import java.util.List;
+import java.util.ArrayList;
 import io.github.kkumar0999.audiovisualizer.audio.AudioData;
 import io.github.kkumar0999.audiovisualizer.audio.FormatChunk;
 import io.github.kkumar0999.audiovisualizer.util.FFT;
 
 //since jul 30
+//TODO Make VisualizerPanel independent
 public class VisualizerPanel extends JPanel {
     private FormatChunk fmt;
     private AudioData audioData;
-    private final int barCount = 32;
+    private final List<float[]> precomputedFrames;
+    private final int barCount = 64;
     private final int windowSize = 512; //Rule of thumb: you get n/2 useful bins
     private final float[] barHeights;
     private double currentSeconds;
     private double t;
+    private VisualizerMode mode;
+    private boolean isRainbow;
 
     public VisualizerPanel() {
         audioData = null;
         currentSeconds = 0.0;
         barHeights = new float[barCount];
         t = 0.0;
+        mode = VisualizerMode.BAR;
+        isRainbow = false;
+        precomputedFrames = new ArrayList<>();
 
         setBackground(new Color(30, 30, 30));
+    }
+
+    public void setMode(VisualizerMode mode) {
+        this.mode = mode;
+        repaint();
+    }
+
+    public void setRainbow(boolean isRainbow) {
+        this.isRainbow = isRainbow;
+        repaint();
     }
 
     public void initializeData(FormatChunk fmt, AudioData audioData) {
         this.fmt = fmt;
         this.audioData = audioData;
         t = 0.0;
+        precomputeFrames();
         resetBarHeights();
         repaint();
     }
 
     public void update(double currentSeconds) {
         this.currentSeconds = currentSeconds;
-        t += 0.016;
+        t += 0.016; //60 FPS
         t = t % (2 * Math.PI);
         updateBarHeights();
         repaint();
@@ -52,40 +73,58 @@ public class VisualizerPanel extends JPanel {
         }
     }
 
-    private void updateBarHeights() {
+    //TODO make work for multiple channels
+    private void precomputeFrames() {
+        precomputedFrames.clear();
         long sampleRate = fmt.getSampleRate();
-        int frameIndex = (int)(currentSeconds * sampleRate);
+        long totalSamples = audioData.getChannel(0).length;
 
-        float[] real = new float[windowSize];
-        float[] imag = new float[windowSize];
+        int frameStep = (int)(sampleRate * 0.016); //60 FPS - 16 ms
 
-        for(int i = 0; i < windowSize; i++) {
-            int idx = frameIndex + i;
-            if(idx < audioData.getChannel(0).length) {
-                real[i] = audioData.getChannel(0)[idx];
+        for(int frameIndex = 0; frameIndex < totalSamples; frameIndex += frameStep) {
+            float[] real = new float[windowSize];
+            float[] imag = new float[windowSize];
+
+            for(int i = 0; i < windowSize; i++) {
+                int idx = frameIndex + i;
+                if(idx < audioData.getChannel(0).length) {
+                    real[i] = audioData.getChannel(0)[idx];
+                }
+                else {
+                    real[i] = 0.0f;
+                }
             }
-            else {
-                real[i] = 0.0f;
+
+            FFT.fft(real, imag);
+
+            float[] magnitudes = new float[windowSize / 2];
+            for(int i = 0; i < magnitudes.length; i++) {
+                magnitudes[i] = (float) Math.sqrt(real[i] * real[i] + imag[i] * imag[i]);
             }
+
+            float[] currBarHeights = new float[barCount];
+            int magsPerBar = magnitudes.length / barCount;
+            for(int i = 0; i < barCount; i++) {
+                int start = i * magsPerBar;
+                int end = start + magsPerBar;
+                currBarHeights[i] = getAverage(magnitudes, start, end);
+            }
+
+            float max = getMaximumValue(currBarHeights);
+            if(max > 0) {
+                for(int i = 0; i < currBarHeights.length; i++) {
+                    currBarHeights[i] /= max;
+                }
+            }
+
+            precomputedFrames.add(currBarHeights);
         }
+    }
 
-        FFT.fft(real, imag);
-
-        float[] magnitudes = new float[windowSize / 2];
-        for(int i = 0; i < magnitudes.length; i++) {
-            magnitudes[i] = (float) Math.sqrt(real[i] * real[i] + imag[i] * imag[i]);
-        }
-
-        int magsPerBar = magnitudes.length / barCount;
-        for(int i = 0; i < barCount; i++) {
-            int start = i * magsPerBar;
-            int end = start + magsPerBar;
-            barHeights[i] = getAverage(magnitudes, start, end);
-        }
-
-        float max = getMaximumValue(barHeights);
-        for(int i = 0; i < barHeights.length; i++) {
-            barHeights[i] /= max;
+    private void updateBarHeights() {
+        int frameIndex = (int)(currentSeconds / 0.016); //60 FPS - 16 ms
+        if(frameIndex >= 0 && frameIndex < precomputedFrames.size()) {
+            System.arraycopy(precomputedFrames.get(frameIndex), 0, barHeights, 0, barCount);
         }
     }
 
@@ -115,7 +154,6 @@ public class VisualizerPanel extends JPanel {
         }
     }
 
-
     private float getAverage(float[] arr, int start, int end) {
         float total = 0.0f;
         for(int i = start; i < end; i++) {
@@ -143,29 +181,62 @@ public class VisualizerPanel extends JPanel {
     @Override
     protected void paintComponent(Graphics gr) {
         super.paintComponent(gr);
-
-        float r = (float)(Math.sin(t) * 127 + 128);
-        float g = (float)(Math.sin(t + 2) * 127 + 128);
-        float b = (float)(Math.sin(t + 4) * 127 + 128);
+        Toolkit.getDefaultToolkit().sync();
 
         Graphics2D g2d = (Graphics2D) gr;
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2d.setColor(new Color((int) r, (int) g, (int) b));
+
+        if(isRainbow) {
+            float r = (float)(Math.sin(t) * 127 + 128);
+            float g = (float)(Math.sin(t + 2) * 127 + 128);
+            float b = (float)(Math.sin(t + 4) * 127 + 128);
+
+            g2d.setColor(new Color((int) r, (int) g, (int) b));
+        }
+        else {
+            g2d.setColor(Color.WHITE);
+        }
+
         g2d.setStroke(new BasicStroke(3));
 
-        drawBars(g2d);
-        //drawWave(g2d);
-        drawLine(g2d);
+        if(mode == VisualizerMode.BAR) {
+            drawBars(g2d, false);
+        }
+        else if(mode == VisualizerMode.WAVE) {
+            drawWave(g2d, false);
+        }
+        else if(mode == VisualizerMode.CIRCLE_WAVE) {
+            drawCircle(g2d);
+        }
+        else if(mode == VisualizerMode.BAR_REFLECTED) {
+            drawBars(g2d, true);
+        }
+        else if(mode == VisualizerMode.WAVE_REFLECTED) {
+            drawWave(g2d, true);
+        }
+        else if(mode == VisualizerMode.WAVE_FILLED) {
+            drawWaveFilled(g2d);
+        }
+
+        if(mode != VisualizerMode.CIRCLE_WAVE) {
+            drawLine(g2d);
+        }
     }
 
     private void drawLine(Graphics2D g2d) {
         float centerY = getHeight() / 2.0f;
 
-        g2d.setColor(Color.WHITE);
+        if(isRainbow) {
+            g2d.setColor(Color.WHITE);
+        }
+        else {
+            g2d.setColor(new Color(120, 120, 120));
+        }
+
         g2d.drawLine(0, (int) centerY, getWidth(), (int) centerY);
     }
 
-    private void drawBars(Graphics2D g2d) {
+    private void drawBars(Graphics2D g2d, boolean reflect) {
         int width = getWidth();
         int height = getHeight() / 2;
         int barWidth = (width / barCount) - 2;
@@ -173,14 +244,55 @@ public class VisualizerPanel extends JPanel {
         for(int i = 0; i < barCount; i++) {
             float sqrtVal = (float) Math.sqrt(barHeights[i]); //To make it pop
             int barHeight = (int)(sqrtVal * height);
+
             int x = i * (barWidth + 2);
             int y = height - (barHeight + 5);
 
             g2d.fillRect(x, y, barWidth, barHeight + 5);
+
+            if(reflect) {
+                g2d.fillRect(x, height, barWidth, barHeight + 5);
+            }
         }
     }
 
-    private void drawWave(Graphics2D g2d) {
+    private void drawCircle(Graphics2D g2d) {
+
+    }
+
+    private void drawWaveFilled(Graphics2D g2d) {
+        Path2D.Float filled = new Path2D.Float();
+        float spacing = (float) getWidth() / (barCount - 1);
+        float centerY = getHeight() / 2.0f;
+
+        for(int i = 0; i < barCount; i++) {
+            float x = i * spacing;
+            float sqrtVal = (float) Math.sqrt(barHeights[i]); //To make it pop
+            float waveHeight = sqrtVal * (getHeight() / 2.0f);
+            float y = centerY - waveHeight;
+
+            if(i == 0) {
+                filled.moveTo(x, y);
+            }
+            else {
+                filled.lineTo(x, y);
+            }
+        }
+
+        for(int i = barCount - 1; i >= 0; i--) {
+            float x = i * spacing;
+            float sqrtVal = (float) Math.sqrt(barHeights[i]); //To make it pop
+            float waveHeight = sqrtVal * (getHeight() / 2.0f);
+            float y = centerY + waveHeight;
+
+            filled.lineTo(x, y);
+        }
+
+        filled.closePath();
+        g2d.fill(filled);
+    }
+
+    private void drawWave(Graphics2D g2d, boolean reflect) {
         Path2D.Float wave = new Path2D.Float();
         float spacing = (float) getWidth() / (barCount - 1);
         float centerY = getHeight() / 2.0f;
@@ -188,7 +300,7 @@ public class VisualizerPanel extends JPanel {
         for(int i = 0; i < barCount; i++) {
             float x = i * spacing;
             float sqrtVal = (float) Math.sqrt(barHeights[i]); //To make it pop
-            float waveHeight = sqrtVal * 120.0f;
+            float waveHeight = sqrtVal * (getHeight() / 2.0f);
             float y = centerY - waveHeight;
 
             if(i == 0) {
@@ -197,6 +309,25 @@ public class VisualizerPanel extends JPanel {
             else {
                 wave.lineTo(x, y);
             }
+        }
+
+        if(reflect) {
+            Path2D.Float mirror = new Path2D.Float();
+            for(int i = 0; i < barCount; i++) {
+                float x = i * spacing;
+                float sqrtVal = (float) Math.sqrt(barHeights[i]); //To make it pop
+                float waveHeight = sqrtVal * (getHeight() / 2.0f);
+                float y = centerY + waveHeight;
+
+                if(i == 0) {
+                    mirror.moveTo(x, y);
+                }
+                else {
+                    mirror.lineTo(x, y);
+                }
+            }
+
+            g2d.draw(mirror);
         }
 
         g2d.draw(wave);

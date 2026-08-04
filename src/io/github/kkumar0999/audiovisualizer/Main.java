@@ -5,6 +5,7 @@ import io.github.kkumar0999.audiovisualizer.audio.AudioData;
 import io.github.kkumar0999.audiovisualizer.audio.WavChunk;
 import io.github.kkumar0999.audiovisualizer.audio.FormatChunk;
 import io.github.kkumar0999.audiovisualizer.gui.VisualizerPanel;
+import io.github.kkumar0999.audiovisualizer.gui.VisualizerMode;
 import java.io.*;
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -79,7 +80,7 @@ class MainPanel extends JPanel {
         songTitle.setForeground(Color.WHITE);
         songTitle.setFont(new Font("Andale Mono", Font.PLAIN, 20));
 
-        Timer refresh = new Timer(33, e -> {
+        Timer refresh = new Timer(16, e -> {
             if(file == null) {
                 return;
             }
@@ -147,7 +148,7 @@ class MainPanel extends JPanel {
                 timeStamp.setText(formatTime(targetSeconds) + "/" + formatTime(durationSeconds));
             });
 
-            playbackTimer = new Timer(33, e -> {
+            playbackTimer = new Timer(16, e -> {
                 if(!songSlider.getValueIsAdjusting()) {
                     long pos = clip.getMicrosecondPosition();
                     long totalLen = clip.getMicrosecondLength();
@@ -223,8 +224,64 @@ class MainPanel extends JPanel {
             });
             selectFile.setFont(new Font("Menlo", Font.PLAIN, 12));
 
+            JMenuBar modes = new JMenuBar();
+            JMenu modeMenu = new JMenu("Visualizer Mode");
+            modeMenu.setFont(new Font("Menlo", Font.PLAIN, 12));
+            JMenuItem bar = new JMenuItem("Bars");
+            bar.addActionListener(e -> {
+                visPan.setMode(VisualizerMode.BAR);
+            });
+            bar.setFont(new Font("Menlo", Font.PLAIN, 12));
+            JMenuItem wave = new JMenuItem("Waveform");
+            wave.addActionListener(e -> {
+                visPan.setMode(VisualizerMode.WAVE);
+            });
+            wave.setFont(new Font("Menlo", Font.PLAIN, 12));
+            JMenuItem circle = new JMenuItem("Circular Waveform");
+            circle.addActionListener(e -> {
+                visPan.setMode(VisualizerMode.CIRCLE_WAVE);
+            });
+            circle.setFont(new Font("Menlo", Font.PLAIN, 12));
+            JMenuItem barReflected = new JMenuItem("Reflected Bars");
+            barReflected.addActionListener(e -> {
+                visPan.setMode(VisualizerMode.BAR_REFLECTED);
+            });
+            barReflected.setFont(new Font("Menlo", Font.PLAIN, 12));
+            JMenuItem waveReflected = new JMenuItem("Reflected Waveform");
+            waveReflected.addActionListener(e -> {
+                visPan.setMode(VisualizerMode.WAVE_REFLECTED);
+            });
+            waveReflected.setFont(new Font("Menlo", Font.PLAIN, 12));
+            JMenuItem waveFilled = new JMenuItem("Filled Reflected Waveform");
+            waveFilled.addActionListener(e -> {
+                visPan.setMode(VisualizerMode.WAVE_FILLED);
+            });
+            waveFilled.setFont(new Font("Menlo", Font.PLAIN, 12));
+            modeMenu.add(bar);
+            modeMenu.add(wave);
+            modeMenu.add(circle);
+            modeMenu.add(barReflected);
+            modeMenu.add(waveReflected);
+            modeMenu.add(waveFilled);
+            modes.add(modeMenu);
+
+            JButton rainbowToggle = new JButton("Rainbow: OFF");
+            rainbowToggle.addActionListener(e -> {
+                if(rainbowToggle.getText().equals("Rainbow: OFF")) {
+                    visPan.setRainbow(true);
+                    rainbowToggle.setText("Rainbow: ON");
+                }
+                else {
+                    visPan.setRainbow(false);
+                    rainbowToggle.setText("Rainbow: OFF");
+                }
+            });
+            rainbowToggle.setFont(new Font("Menlo", Font.PLAIN, 12));
+
             add(selectFile);
             add(play);
+            add(modes);
+            add(rainbowToggle);
             add(songSlider);
             add(timeStamp);
         }

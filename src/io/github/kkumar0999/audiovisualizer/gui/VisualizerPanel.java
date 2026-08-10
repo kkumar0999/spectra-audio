@@ -1,35 +1,52 @@
 package io.github.kkumar0999.audiovisualizer.gui;
 
 import javax.swing.JPanel;
+import javax.swing.Timer;
 import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.BasicStroke;
-import java.awt.Toolkit;
 import java.awt.geom.Path2D;
 import java.util.List;
 import java.util.ArrayList;
+import java.io.ByteArrayInputStream;
+import javax.sound.sampled.Clip;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
 import io.github.kkumar0999.audiovisualizer.audio.AudioData;
-import io.github.kkumar0999.audiovisualizer.audio.FormatChunk;
 import io.github.kkumar0999.audiovisualizer.util.FFT;
 
 //since jul 30
-//TODO Make VisualizerPanel independent
 public class VisualizerPanel extends JPanel {
-    private FormatChunk fmt;
-    private AudioData audioData;
+    private AudioData<?> audioData;
+    private final Clip clip;
+    private long microsecondLength;
+
     private final List<float[]> precomputedFrames;
+
+    private final int fps = 60;
     private final int barCount = 64;
     private final int windowSize = 512; //Rule of thumb: you get n/2 useful bins
     private final float[] barHeights;
+
+    private int frameStep;
     private double currentSeconds;
     private double t;
+
     private VisualizerMode mode;
     private boolean isRainbow;
 
+    private final List<VisualizerListener> listeners;
+    private final Timer refresh;
+
     public VisualizerPanel() {
         audioData = null;
+        clip = loadClip();
+        microsecondLength = 0L;
+
+        frameStep = 0;
         currentSeconds = 0.0;
         barHeights = new float[barCount];
         t = 0.0;
@@ -37,7 +54,91 @@ public class VisualizerPanel extends JPanel {
         isRainbow = false;
         precomputedFrames = new ArrayList<>();
 
+        refresh = new Timer((int)(1000.0 / fps), e -> {
+            update();
+        });
+        listeners = new ArrayList<>();
+
         setBackground(new Color(30, 30, 30));
+    }
+
+    //TODO make handling better
+    private Clip loadClip() {
+        Clip c = null;
+        try {
+            c = AudioSystem.getClip();
+        }
+        catch(Exception e) {
+            System.err.println("could not load clip");
+            System.exit(1);
+        }
+
+        return c;
+    }
+
+    public void initializeData(AudioData<?> audioData) {
+        this.audioData = audioData;
+        t = 0.0;
+        loadAudioData();
+        precomputeFrames();
+        resetBarHeights();
+        repaint();
+    }
+
+    //TODO make work for other types of encoding, finish
+    private void loadAudioData() {
+        AudioFormat format = audioData.getFormat();
+        byte[] rawBytes = audioData.getRawBytes();
+
+        ByteArrayInputStream bais = new ByteArrayInputStream(rawBytes);
+        AudioInputStream audioStream = new AudioInputStream(bais, format, rawBytes.length);
+
+        if(clip.isOpen()) {
+            clip.close();
+        }
+
+        try {
+            clip.open(audioStream);
+            microsecondLength = clip.getMicrosecondLength();
+        }
+        catch(Exception e) {
+            System.err.println("could not open clip");
+            System.exit(1);
+        }
+    }
+
+    //TODO implement independent system
+    private void update() {
+        long pos = clip.getMicrosecondPosition();
+        long totalLen = microsecondLength;
+        long wrappedPos = (totalLen > 0) ? pos % totalLen : pos;
+        currentSeconds = (double) wrappedPos / 1000000;
+
+        for(VisualizerListener l : listeners) {
+            l.update();
+        }
+
+        t += 0.016; //60 FPS
+        t = t % (2 * Math.PI);
+        updateBarHeights();
+        repaint();
+    }
+
+    public void addVisualizerListener(VisualizerListener l) {
+        listeners.add(l);
+    }
+
+    //TODO add guards
+    public void start() {
+        clip.start();
+        clip.loop(Clip.LOOP_CONTINUOUSLY);
+        refresh.start();
+    }
+
+    //TODO add guards
+    public void stop() {
+        clip.stop();
+        refresh.stop();
     }
 
     public void setMode(VisualizerMode mode) {
@@ -50,21 +151,24 @@ public class VisualizerPanel extends JPanel {
         repaint();
     }
 
-    public void initializeData(FormatChunk fmt, AudioData audioData) {
-        this.fmt = fmt;
-        this.audioData = audioData;
-        t = 0.0;
-        precomputeFrames();
-        resetBarHeights();
+    public void seekTo(double seconds) {
+        this.currentSeconds = seconds;
+        clip.setMicrosecondPosition((long)(seconds * 1000000.0));
+        refresh.restart();
+        updateBarHeights();
         repaint();
     }
 
-    public void update(double currentSeconds) {
-        this.currentSeconds = currentSeconds;
-        t += 0.016; //60 FPS
-        t = t % (2 * Math.PI);
-        updateBarHeights();
-        repaint();
+    public boolean hasLoadedData() {
+        return clip != null && audioData != null;
+    }
+
+    public double getCurrentSeconds() {
+        return currentSeconds;
+    }
+
+    public double getDurationSeconds() {
+        return audioData.getDurationSeconds();
     }
 
     private void resetBarHeights() {
@@ -76,10 +180,11 @@ public class VisualizerPanel extends JPanel {
     //TODO make work for multiple channels
     private void precomputeFrames() {
         precomputedFrames.clear();
-        long sampleRate = fmt.getSampleRate();
-        long totalSamples = audioData.getChannel(0).length;
 
-        int frameStep = (int)(sampleRate * 0.016); //60 FPS - 16 ms
+        float[] channel = audioData.getChannel(0);
+        int sampleRate = audioData.getSampleRate();
+        int totalSamples = channel.length;
+        frameStep = (int)(sampleRate * (1.0 / fps));
 
         for(int frameIndex = 0; frameIndex < totalSamples; frameIndex += frameStep) {
             float[] real = new float[windowSize];
@@ -87,8 +192,8 @@ public class VisualizerPanel extends JPanel {
 
             for(int i = 0; i < windowSize; i++) {
                 int idx = frameIndex + i;
-                if(idx < audioData.getChannel(0).length) {
-                    real[i] = audioData.getChannel(0)[idx];
+                if(idx < totalSamples) {
+                    real[i] = channel[idx];
                 }
                 else {
                     real[i] = 0.0f;
@@ -122,7 +227,9 @@ public class VisualizerPanel extends JPanel {
     }
 
     private void updateBarHeights() {
-        int frameIndex = (int)(currentSeconds / 0.016); //60 FPS - 16 ms
+        int sampleRate = audioData.getSampleRate();
+        int currSampleIndex = (int)(currentSeconds * sampleRate);
+        int frameIndex = (frameStep > 0) ? currSampleIndex / frameStep : 0;
         if(frameIndex >= 0 && frameIndex < precomputedFrames.size()) {
             System.arraycopy(precomputedFrames.get(frameIndex), 0, barHeights, 0, barCount);
         }
@@ -130,7 +237,12 @@ public class VisualizerPanel extends JPanel {
 
     //TODO implement sliding
     private void updateBarHeightsSliding() {
-        long sampleRate = fmt.getSampleRate();
+        long pos = clip.getMicrosecondPosition();
+        long totalLen = clip.getMicrosecondLength();
+        long wrappedPos = (totalLen > 0) ? pos % totalLen : pos;
+        double currentSeconds = (double) wrappedPos / 1000000;
+
+        int sampleRate = audioData.getSampleRate();
         int frameIndex = (int)(currentSeconds * sampleRate);
 
         //TODO make work for multi-channels
@@ -181,7 +293,6 @@ public class VisualizerPanel extends JPanel {
     @Override
     protected void paintComponent(Graphics gr) {
         super.paintComponent(gr);
-        Toolkit.getDefaultToolkit().sync();
 
         Graphics2D g2d = (Graphics2D) gr;
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);

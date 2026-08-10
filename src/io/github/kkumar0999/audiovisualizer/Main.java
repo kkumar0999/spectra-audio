@@ -1,9 +1,10 @@
 package io.github.kkumar0999.audiovisualizer;
 
-import io.github.kkumar0999.audiovisualizer.audio.WavFile;
+import io.github.kkumar0999.audiovisualizer.audio.wav.WavFile;
 import io.github.kkumar0999.audiovisualizer.audio.AudioData;
-import io.github.kkumar0999.audiovisualizer.audio.WavChunk;
-import io.github.kkumar0999.audiovisualizer.audio.FormatChunk;
+import io.github.kkumar0999.audiovisualizer.audio.wav.WavFileParser;
+import io.github.kkumar0999.audiovisualizer.audio.wav.WavChunk;
+import io.github.kkumar0999.audiovisualizer.audio.wav.FormatChunk;
 import io.github.kkumar0999.audiovisualizer.gui.VisualizerPanel;
 import io.github.kkumar0999.audiovisualizer.gui.VisualizerMode;
 import java.io.*;
@@ -33,15 +34,12 @@ public class Main {
 }
 class MainPanel extends JPanel {
     private WavFile audioFile;
-    private AudioData audioData;
-
-    private double durationSeconds;
+    private AudioData<?> audioData;
 
     private File file;
     private String songName;
 
-    private Clip clip;
-    private Timer playbackTimer;
+    private JLabel songTitle;
 
     private final JFrame f;
     private final VisualizerPanel visPan;
@@ -50,16 +48,8 @@ class MainPanel extends JPanel {
         this.f = f;
         audioFile = null;
         audioData = null;
-        durationSeconds = 0.0;
         file = null;
         songName = null;
-
-        try {
-            clip = AudioSystem.getClip();
-        }
-        catch(Exception e) {
-            System.err.println("could not load audio clip");
-        }
 
         setLayout(new BorderLayout());
 
@@ -76,52 +66,12 @@ class MainPanel extends JPanel {
         JPanel pan = new JPanel();
         pan.setBackground(new Color(30, 30, 30));
 
-        JLabel songTitle = new JLabel("No song selected");
+        songTitle = new JLabel("No song selected");
         songTitle.setForeground(Color.WHITE);
         songTitle.setFont(new Font("Andale Mono", Font.PLAIN, 20));
 
-        Timer refresh = new Timer(16, e -> {
-            if(file == null) {
-                return;
-            }
-
-            songTitle.setText("Selected: " + file.getName() + " (" + file.getAbsolutePath() + ")");
-        });
-
         pan.add(songTitle);
-        refresh.start();
         return pan;
-    }
-
-    private void loadWavData(FormatChunk fmt) {
-        WavChunk data = audioFile.getChunk("data");
-        long sampleRate = fmt.getSampleRate();
-        int bitsPerSample = fmt.getBitsPerSample();
-        int numChannels = audioData.getNumChannels();
-
-        //TODO make work for non-signed PCM
-        AudioFormat format = new AudioFormat(
-                sampleRate,
-                bitsPerSample,
-                numChannels,
-                true,
-                false
-        );
-
-        byte[] rawBytes = data.getPayload();
-        ByteArrayInputStream bais = new ByteArrayInputStream(rawBytes);
-        AudioInputStream audioStream = new AudioInputStream(bais, format, rawBytes.length);
-
-        if(clip.isOpen()) {
-            clip.close();
-        }
-
-        try {
-            clip.open(audioStream);
-        }
-        catch(Exception e) {
-            System.err.println("could not open clip");
-        }
     }
 
     private class ControlPanel extends JPanel {
@@ -137,28 +87,37 @@ class MainPanel extends JPanel {
             songSlider.addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseReleased(MouseEvent e) {
+                    if(!visPan.hasLoadedData()) {
+                        return;
+                    }
+
                     int targetMillis = songSlider.getValue();
-                    clip.setMicrosecondPosition((long) targetMillis * 1000);
-                    playbackTimer.restart();
+                    visPan.seekTo((double) targetMillis / 1000);
                 }
             });
             songSlider.addChangeListener(e -> {
+                if(!visPan.hasLoadedData()) {
+                    return;
+                }
                 int targetMillis = songSlider.getValue();
                 int targetSeconds = (int) Math.round((double) targetMillis / 1000);
+                double durationSeconds = visPan.getDurationSeconds();
                 timeStamp.setText(formatTime(targetSeconds) + "/" + formatTime(durationSeconds));
             });
 
-            playbackTimer = new Timer(16, e -> {
-                if(!songSlider.getValueIsAdjusting()) {
-                    long pos = clip.getMicrosecondPosition();
-                    long totalLen = clip.getMicrosecondLength();
-                    long wrappedPos = (totalLen > 0) ? pos % totalLen : pos;
+            visPan.addVisualizerListener(() -> {
+                if(!visPan.hasLoadedData()) {
+                    return;
+                }
 
-                    int millis = (int) Math.round((double) wrappedPos / 1000);
-                    double seconds = (double) wrappedPos / 1000000;
+                double seconds = visPan.getCurrentSeconds();
+                double durationSeconds = visPan.getDurationSeconds();
+                int millis = (int) (Math.round(seconds * 1000));
+
+                //Only update if not adjusting and the value isn't the same
+                if(!songSlider.getValueIsAdjusting() && songSlider.getValue() != millis) {
                     songSlider.setValue(millis);
                     timeStamp.setText(formatTime(seconds) + "/" + formatTime(durationSeconds));
-                    visPan.update(seconds);
                 }
             });
 
@@ -166,14 +125,11 @@ class MainPanel extends JPanel {
             play.addActionListener(e -> {
                 if(e.getActionCommand().equals("Play")) {
                     play.setText("Pause");
-                    clip.start();
-                    clip.loop(Clip.LOOP_CONTINUOUSLY);
-                    playbackTimer.start();
+                    visPan.start();
                 }
                 else {
                     play.setText("Play");
-                    clip.stop();
-                    playbackTimer.stop();
+                    visPan.stop();
                 }
             });
             play.setEnabled(false);
@@ -193,27 +149,27 @@ class MainPanel extends JPanel {
                         try {
                             audioFile = WavFile.parse(selectedFile.getAbsolutePath())
                                     .finish();
-                            audioData = new AudioData(audioFile);
+                            audioData = new AudioData<>(audioFile, new WavFileParser());
                             //TODO add song name from metadata
 
                             play.setEnabled(true);
 
-                            FormatChunk fmt = (FormatChunk) audioFile.getChunk("fmt");
-                            visPan.initializeData(fmt, audioData);
+                            visPan.initializeData(audioData);
 
-                            durationSeconds = audioData.getDurationSeconds();
+                            songTitle.setText("Selected: " + selectedFile.getName() + " (" +
+                                    selectedFile.getAbsolutePath() + ")");
+
+                            double durationSeconds = audioData.getDurationSeconds();
                             int durationMillis = (int) Math.round(durationSeconds * 1000);
                             songSlider.setMaximum(durationMillis);
                             songSlider.setValue(0);
 
                             if(file != null) {
                                 play.setText("Play");
-                                clip.stop();
-                                playbackTimer.stop();
+                                visPan.stop();
                             }
                             timeStamp.setText("0:00/" + formatTime(durationSeconds));
 
-                            loadWavData(fmt);
                             file = selectedFile;
                         }
                         catch(IOException ex) {

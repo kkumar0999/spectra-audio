@@ -1,4 +1,4 @@
-package io.github.kkumar0999.audiovisualizer.audio;
+package io.github.kkumar0999.audiovisualizer.audio.wav;
 
 import java.util.UUID;
 
@@ -6,7 +6,7 @@ import java.util.UUID;
  * @author  Krish Kumar
  * @since   July 24, 2026
  */
-public enum AudioEncoding {
+public enum WavAudioEncoding {
     PCM("00000001-0000-0010-8000-00aa00389b71"),
     IEEE_FLOAT("00000003-0000-0010-8000-00aa00389b71"),
     ALAW("00000006-0000-0010-8000-00aa00389b71"),
@@ -15,7 +15,7 @@ public enum AudioEncoding {
 
     private final UUID guid;
 
-    AudioEncoding(String guidString) {
+    WavAudioEncoding(String guidString) {
         guid = (guidString != null) ? UUID.fromString(guidString) : null;
     }
 
@@ -23,12 +23,12 @@ public enum AudioEncoding {
         return guid;
     }
 
-    public static AudioEncoding fromGuid(UUID targetGuid) {
+    public static WavAudioEncoding fromGuid(UUID targetGuid) {
         if(targetGuid == null) {
             return UNSUPPORTED;
         }
 
-        for(AudioEncoding encoding : values()) {
+        for(WavAudioEncoding encoding : values()) {
             if(targetGuid.equals(encoding.guid)) {
                 return encoding;
             }

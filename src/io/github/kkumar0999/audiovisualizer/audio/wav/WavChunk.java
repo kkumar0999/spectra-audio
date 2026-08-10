@@ -1,4 +1,6 @@
-package io.github.kkumar0999.audiovisualizer.audio;
+package io.github.kkumar0999.audiovisualizer.audio.wav;
+
+import java.util.Arrays;
 
 /**
  * @author  Krish Kumar
@@ -22,6 +24,6 @@ public class WavChunk {
     }
 
     public byte[] getPayload() {
-        return payload;
+        return Arrays.copyOf(payload, payload.length);
     }
 }

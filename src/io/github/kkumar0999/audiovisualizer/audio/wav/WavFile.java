@@ -1,4 +1,4 @@
-package io.github.kkumar0999.audiovisualizer.audio;
+package io.github.kkumar0999.audiovisualizer.audio.wav;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.HashMap;
+import io.github.kkumar0999.audiovisualizer.audio.AudioFile;
 import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readUInt32;
 
 //TODO cleanup, add docs, add custom exception messaging
@@ -15,7 +16,7 @@ import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readUInt32;
  * @author Krish Kumar
  * @since July 2, 2026
  */
-public class WavFile {
+public class WavFile implements AudioFile {
     /**
      * The file path of the WAV file.
      */
@@ -37,7 +38,7 @@ public class WavFile {
      * @param   parsers         TODO
      * @throws  IOException     if the file isn't a valid WAV file or if it couldn't be read
      */
-    private WavFile(String filePath, Map<String, ChunkParser<?>> parsers) throws IOException {
+    private WavFile(String filePath, Map<String, WavChunkParser<?>> parsers) throws IOException {
         if(!filePath.endsWith(".wav")) {
             throw new IOException("Invalid audio format: Not a valid WAV file!");
         }
@@ -57,7 +58,7 @@ public class WavFile {
 
     public static class Builder {
         private final String filePath;
-        private final Map<String, ChunkParser<?>> parsers;
+        private final Map<String, WavChunkParser<?>> parsers;
 
         public Builder(String filePath) {
             this.filePath = filePath;
@@ -67,7 +68,7 @@ public class WavFile {
         }
 
         //TODO fix trimming
-        public Builder registerChunk(String chunkId, ChunkParser<?> parser) {
+        public Builder registerChunk(String chunkId, WavChunkParser<?> parser) {
             if(chunkId == null) {
                 throw new IllegalArgumentException("Invalid chunk ID: Chunk ID cannot be null");
             }
@@ -87,7 +88,7 @@ public class WavFile {
         }
     }
 
-    private void parseData(File f, Map<String, ChunkParser<?>> chunkParsers) throws IOException {
+    private void parseData(File f, Map<String, WavChunkParser<?>> chunkParsers) throws IOException {
         try(FileInputStream fis = new FileInputStream(f);
             DataInputStream dis = new DataInputStream(fis)) {
 
@@ -147,7 +148,7 @@ public class WavFile {
                     dis.skipBytes(1);
                 }
 
-                ChunkParser<?> parser = chunkParsers.getOrDefault(
+                WavChunkParser<?> parser = chunkParsers.getOrDefault(
                         chunkId,
                         WavChunk::new
                 );

@@ -1,4 +1,4 @@
-package io.github.kkumar0999.audiovisualizer.audio;
+package io.github.kkumar0999.audiovisualizer.audio.wav;
 
 import java.util.UUID;
 import static io.github.kkumar0999.audiovisualizer.util.GuidUtils.readGuid;
@@ -10,7 +10,7 @@ import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readUInt32;
  * @since   July 2, 2026
  */
 public class FormatChunk extends WavChunk {
-    private final AudioEncoding encoding;
+    private final WavAudioEncoding encoding;
     private final int formatTag;
     private final int numChannels;
     private final long sampleRate;
@@ -40,7 +40,7 @@ public class FormatChunk extends WavChunk {
             validBitsPerSample = readUInt16(payload, 18);
             channelMask = readUInt32(payload, 20);
             subFormatGuid = readGuid(payload, 24);
-            encoding = AudioEncoding.fromGuid(subFormatGuid);
+            encoding = WavAudioEncoding.fromGuid(subFormatGuid);
         }
         else {
             validBitsPerSample = bitsPerSample;
@@ -50,13 +50,13 @@ public class FormatChunk extends WavChunk {
         }
     }
 
-    private AudioEncoding parseStandardEncoding(byte[] arr, int cbSize) {
+    private WavAudioEncoding parseStandardEncoding(byte[] arr, int cbSize) {
         return switch(formatTag) {
-            case 0x0001 -> AudioEncoding.PCM;
-            case 0x0003 -> AudioEncoding.IEEE_FLOAT;
-            case 0x0006 -> AudioEncoding.ALAW;
-            case 0x0007 -> AudioEncoding.MULAW;
-            default ->     AudioEncoding.UNSUPPORTED;
+            case 0x0001 -> WavAudioEncoding.PCM;
+            case 0x0003 -> WavAudioEncoding.IEEE_FLOAT;
+            case 0x0006 -> WavAudioEncoding.ALAW;
+            case 0x0007 -> WavAudioEncoding.MULAW;
+            default ->     WavAudioEncoding.UNSUPPORTED;
         };
     }
 
@@ -64,7 +64,7 @@ public class FormatChunk extends WavChunk {
         return formatTag == 0xFFFE;
     }
 
-    public AudioEncoding getEncoding() {
+    public WavAudioEncoding getEncoding() {
         return encoding;
     }
 

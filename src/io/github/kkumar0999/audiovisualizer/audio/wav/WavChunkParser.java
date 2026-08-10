@@ -1,10 +1,10 @@
-package io.github.kkumar0999.audiovisualizer.audio;
+package io.github.kkumar0999.audiovisualizer.audio.wav;
 
 /**
  * @author  Krish Kumar
  * @since   July 23, 2026
  * @param <T>
  */
-public interface ChunkParser<T extends WavChunk> {
+public interface WavChunkParser<T extends WavChunk> {
     T parse(String id, byte[] payload);
 }

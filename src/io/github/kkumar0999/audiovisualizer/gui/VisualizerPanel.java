@@ -15,25 +15,31 @@ import javax.sound.sampled.Clip;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
+import javax.swing.SwingWorker;
 import io.github.kkumar0999.audiovisualizer.audio.AudioData;
 import io.github.kkumar0999.audiovisualizer.util.FFT;
 
 //since jul 30
+//TODO make optimizations to microsecond polling and remove clip in favor of smth else
 public class VisualizerPanel extends JPanel {
     private AudioData<?> audioData;
     private final Clip clip;
     private long microsecondLength;
 
-    private final List<float[]> precomputedFrames;
+    private float[] precomputedFrames;
+    private int totalFrames;
 
     private final int fps = 60;
-    private final int barCount = 64;
+    private final int barCount = 96;
     private final int windowSize = 512; //Rule of thumb: you get n/2 useful bins
     private final float[] barHeights;
 
     private int frameStep;
     private double currentSeconds;
     private double t;
+    private long microsecondAnchor;
+    private long nanoAnchor;
+    private int pollFrame;
 
     private VisualizerMode mode;
     private boolean isRainbow;
@@ -42,17 +48,19 @@ public class VisualizerPanel extends JPanel {
     private final Timer refresh;
 
     public VisualizerPanel() {
-        audioData = null;
         clip = loadClip();
         microsecondLength = 0L;
 
+        totalFrames = 0;
         frameStep = 0;
         currentSeconds = 0.0;
         barHeights = new float[barCount];
         t = 0.0;
+        microsecondAnchor = 0;
+        nanoAnchor = 0;
+
         mode = VisualizerMode.BAR;
         isRainbow = false;
-        precomputedFrames = new ArrayList<>();
 
         refresh = new Timer((int)(1000.0 / fps), e -> {
             update();
@@ -80,9 +88,20 @@ public class VisualizerPanel extends JPanel {
         this.audioData = audioData;
         t = 0.0;
         loadAudioData();
-        precomputeFrames();
         resetBarHeights();
-        repaint();
+
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() {
+                precomputeFrames();
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                repaint();
+            }
+        }.execute();
     }
 
     //TODO make work for other types of encoding, finish
@@ -109,7 +128,17 @@ public class VisualizerPanel extends JPanel {
 
     //TODO implement independent system
     private void update() {
-        long pos = clip.getMicrosecondPosition();
+        if(precomputedFrames == null) {
+            return;
+        }
+
+        long tStart = System.nanoTime();    //TODO remove
+
+
+        pollFrame++;    //Polls 1 time per 2 seconds
+        pollFrame = pollFrame % (fps * 2);
+
+        long pos = getMicrosecondPosition();
         long totalLen = microsecondLength;
         long wrappedPos = (totalLen > 0) ? pos % totalLen : pos;
         currentSeconds = (double) wrappedPos / 1000000;
@@ -122,6 +151,24 @@ public class VisualizerPanel extends JPanel {
         t = t % (2 * Math.PI);
         updateBarHeights();
         repaint();
+
+
+        //TODO remove
+        long elapsedMs = (System.nanoTime() - tStart) / 1_000_000L;
+        if (elapsedMs > 16) {
+            System.out.println("Slow update: " + elapsedMs + " ms | pollFrame=" + pollFrame + " | pos=" + pos);
+        }
+    }
+
+    private long getMicrosecondPosition() {
+        if(pollFrame == 0) {
+            microsecondAnchor = clip.getMicrosecondPosition();
+            nanoAnchor = System.nanoTime();
+            return microsecondAnchor;
+        }
+
+        long elapsedMicros = (System.nanoTime() - nanoAnchor) / 1000L;
+        return microsecondAnchor + elapsedMicros;
     }
 
     public void addVisualizerListener(VisualizerListener l) {
@@ -132,6 +179,9 @@ public class VisualizerPanel extends JPanel {
     public void start() {
         clip.start();
         clip.loop(Clip.LOOP_CONTINUOUSLY);
+        microsecondAnchor = clip.getMicrosecondPosition();
+        nanoAnchor = System.nanoTime();
+        pollFrame = 0;
         refresh.start();
     }
 
@@ -152,8 +202,10 @@ public class VisualizerPanel extends JPanel {
     }
 
     public void seekTo(double seconds) {
-        this.currentSeconds = seconds;
         clip.setMicrosecondPosition((long)(seconds * 1000000.0));
+        microsecondAnchor = clip.getMicrosecondPosition();
+        nanoAnchor = System.nanoTime();
+        this.currentSeconds = microsecondAnchor / 1000000L;
         refresh.restart();
         updateBarHeights();
         repaint();
@@ -179,40 +231,44 @@ public class VisualizerPanel extends JPanel {
 
     //TODO make work for multiple channels
     private void precomputeFrames() {
-        precomputedFrames.clear();
-
         float[] channel = audioData.getChannel(0);
         int sampleRate = audioData.getSampleRate();
         int totalSamples = channel.length;
         frameStep = (int)(sampleRate * (1.0 / fps));
 
-        for(int frameIndex = 0; frameIndex < totalSamples; frameIndex += frameStep) {
-            float[] real = new float[windowSize];
-            float[] imag = new float[windowSize];
+        totalFrames = totalSamples / frameStep;
+        precomputedFrames = new float[totalFrames * barCount];
+
+        float[] real = new float[windowSize];
+        float[] imag = new float[windowSize];
+        float[] magnitudes = new float[windowSize / 2];
+        float[] currBarHeights = new float[barCount];
+        for(int frameIndex = 0; frameIndex < totalFrames; frameIndex++) {
+            int sampleOffset = frameIndex * frameStep;
 
             for(int i = 0; i < windowSize; i++) {
-                int idx = frameIndex + i;
+                int idx = sampleOffset + i;
                 if(idx < totalSamples) {
                     real[i] = channel[idx];
                 }
                 else {
                     real[i] = 0.0f;
                 }
+
+                imag[i] = 0.0f;
             }
 
             FFT.fft(real, imag);
 
-            float[] magnitudes = new float[windowSize / 2];
             for(int i = 0; i < magnitudes.length; i++) {
                 magnitudes[i] = (float) Math.sqrt(real[i] * real[i] + imag[i] * imag[i]);
             }
 
-            float[] currBarHeights = new float[barCount];
             int magsPerBar = magnitudes.length / barCount;
             for(int i = 0; i < barCount; i++) {
                 int start = i * magsPerBar;
                 int end = start + magsPerBar;
-                currBarHeights[i] = getAverage(magnitudes, start, end);
+                currBarHeights[i] = getMaximumValue(magnitudes, start, end);
             }
 
             float max = getMaximumValue(currBarHeights);
@@ -222,7 +278,7 @@ public class VisualizerPanel extends JPanel {
                 }
             }
 
-            precomputedFrames.add(currBarHeights);
+            System.arraycopy(currBarHeights, 0, precomputedFrames, frameIndex * barCount, barCount);
         }
     }
 
@@ -230,9 +286,9 @@ public class VisualizerPanel extends JPanel {
         int sampleRate = audioData.getSampleRate();
         int currSampleIndex = (int)(currentSeconds * sampleRate);
         int frameIndex = (frameStep > 0) ? currSampleIndex / frameStep : 0;
-        if(frameIndex >= 0 && frameIndex < precomputedFrames.size()) {
-            System.arraycopy(precomputedFrames.get(frameIndex), 0, barHeights, 0, barCount);
-        }
+
+        frameIndex = Math.max(0, Math.min(frameIndex, totalFrames-1));
+        System.arraycopy(precomputedFrames, frameIndex * barCount, barHeights, 0, barCount);
     }
 
     //TODO implement sliding
@@ -347,14 +403,20 @@ public class VisualizerPanel extends JPanel {
         g2d.drawLine(0, (int) centerY, getWidth(), (int) centerY);
     }
 
+    private float scaleValue(float f) {
+        return (float) Math.pow(f, 0.7f);
+        //return f;
+        //return (float) Math.sqrt(f);
+    }
+
     private void drawBars(Graphics2D g2d, boolean reflect) {
         int width = getWidth();
         int height = getHeight() / 2;
         int barWidth = (width / barCount) - 2;
 
         for(int i = 0; i < barCount; i++) {
-            float sqrtVal = (float) Math.sqrt(barHeights[i]); //To make it pop
-            int barHeight = (int)(sqrtVal * height);
+            float val = scaleValue(barHeights[i]); //To make it pop
+            int barHeight = (int)(val * height);
 
             int x = i * (barWidth + 2);
             int y = height - (barHeight + 5);
@@ -378,8 +440,8 @@ public class VisualizerPanel extends JPanel {
 
         for(int i = 0; i < barCount; i++) {
             float x = i * spacing;
-            float sqrtVal = (float) Math.sqrt(barHeights[i]); //To make it pop
-            float waveHeight = sqrtVal * (getHeight() / 2.0f);
+            float val = scaleValue(barHeights[i]); //To make it pop
+            float waveHeight = val * (getHeight() / 2.0f);
             float y = centerY - waveHeight;
 
             if(i == 0) {
@@ -392,8 +454,8 @@ public class VisualizerPanel extends JPanel {
 
         for(int i = barCount - 1; i >= 0; i--) {
             float x = i * spacing;
-            float sqrtVal = (float) Math.sqrt(barHeights[i]); //To make it pop
-            float waveHeight = sqrtVal * (getHeight() / 2.0f);
+            float val = scaleValue(barHeights[i]); //To make it pop
+            float waveHeight = val * (getHeight() / 2.0f);
             float y = centerY + waveHeight;
 
             filled.lineTo(x, y);
@@ -410,8 +472,8 @@ public class VisualizerPanel extends JPanel {
 
         for(int i = 0; i < barCount; i++) {
             float x = i * spacing;
-            float sqrtVal = (float) Math.sqrt(barHeights[i]); //To make it pop
-            float waveHeight = sqrtVal * (getHeight() / 2.0f);
+            float val = scaleValue(barHeights[i]); //To make it pop
+            float waveHeight = val * (getHeight() / 2.0f);
             float y = centerY - waveHeight;
 
             if(i == 0) {
@@ -426,8 +488,8 @@ public class VisualizerPanel extends JPanel {
             Path2D.Float mirror = new Path2D.Float();
             for(int i = 0; i < barCount; i++) {
                 float x = i * spacing;
-                float sqrtVal = (float) Math.sqrt(barHeights[i]); //To make it pop
-                float waveHeight = sqrtVal * (getHeight() / 2.0f);
+                float val = scaleValue(barHeights[i]); //To make it pop
+                float waveHeight = val * (getHeight() / 2.0f);
                 float y = centerY + waveHeight;
 
                 if(i == 0) {

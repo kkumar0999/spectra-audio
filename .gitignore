@@ -32,3 +32,6 @@ bin/
 
 ### WAV files ###
 *.wav
+
+### Error files ###
+*.log

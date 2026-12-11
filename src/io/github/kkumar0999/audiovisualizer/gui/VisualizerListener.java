@@ -1,6 +1,9 @@
 package io.github.kkumar0999.audiovisualizer.gui;
 
-//since aug 3
+/**
+ * @author  Krish Kumar
+ * @since   August 3, 2026
+ */
 public interface VisualizerListener {
     void update();
 }

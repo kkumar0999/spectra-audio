@@ -3,8 +3,6 @@ package io.github.kkumar0999.audiovisualizer;
 import io.github.kkumar0999.audiovisualizer.audio.wav.WavFile;
 import io.github.kkumar0999.audiovisualizer.audio.AudioData;
 import io.github.kkumar0999.audiovisualizer.audio.wav.WavFileParser;
-import io.github.kkumar0999.audiovisualizer.audio.wav.WavChunk;
-import io.github.kkumar0999.audiovisualizer.audio.wav.FormatChunk;
 import io.github.kkumar0999.audiovisualizer.gui.VisualizerPanel;
 import io.github.kkumar0999.audiovisualizer.gui.VisualizerMode;
 import java.io.*;
@@ -12,7 +10,7 @@ import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.awt.event.*;
-import javax.sound.sampled.*;
+import com.formdev.flatlaf.FlatDarkLaf;
 
 //since jul 31
 public class Main {
@@ -22,6 +20,7 @@ public class Main {
     }
 
     public void run() {
+        FlatDarkLaf.setup();
         JFrame f = new JFrame("Audio Visualizer");
         MainPanel p = new MainPanel(f);
         f.add(p);

@@ -10,11 +10,24 @@ import java.nio.ByteOrder;
  *     This class was created primarily to parse primitives (ints and floats)
  *     from binary file headers, such as RIFF/WAV formats.
  * </p>
+ * <strong>Example Usage:</strong>
+ * <pre>
+ *  {@code
+ *  byte[] wavHeader = ...; //Loaded header bytes
+ *
+ *  //Read WAV metadata using offsets
+ *  long sampleRate = LittleEndian.readUInt32(wavHeader, 24);
+ *  int channels = LittleEndian.readUInt16(wavHeader, 22);
+ *  int bitsPerSample = LittleEndian.readUInt16(wavHeader, 34);
+ *  }
+ * </pre>
+ * <p>
+ *     All methods in this class are thread-safe as the class has no mutable state.
+ * </p>
  *
  * @author  Krish Kumar
  * @since   July 2, 2026
  */
-//TODO finish class level doc
 public class LittleEndian {
     //Makes the class uninstantiable
     private LittleEndian() {}

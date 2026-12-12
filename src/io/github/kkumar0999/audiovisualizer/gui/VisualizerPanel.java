@@ -33,6 +33,9 @@ public class VisualizerPanel extends JPanel {
     private final int barCount = 96;
     private final int windowSize = 512; //Rule of thumb: you get n/2 useful bins
     private final float[] barHeights;
+    private final float[] targetHeights;
+    private final float attackSpeed = 18.0f;
+    private final float decaySpeed = 18.0f;
 
     private int frameStep;
     private double currentSeconds;
@@ -55,6 +58,7 @@ public class VisualizerPanel extends JPanel {
         frameStep = 0;
         currentSeconds = 0.0;
         barHeights = new float[barCount];
+        targetHeights = new float[barCount];
         t = 0.0;
         microsecondAnchor = 0;
         nanoAnchor = 0;
@@ -286,9 +290,18 @@ public class VisualizerPanel extends JPanel {
         int sampleRate = audioData.getSampleRate();
         int currSampleIndex = (int)(currentSeconds * sampleRate);
         int frameIndex = (frameStep > 0) ? currSampleIndex / frameStep : 0;
-
         frameIndex = Math.max(0, Math.min(frameIndex, totalFrames-1));
-        System.arraycopy(precomputedFrames, frameIndex * barCount, barHeights, 0, barCount);
+
+        System.arraycopy(precomputedFrames, frameIndex * barCount, targetHeights, 0, barCount);
+
+        float dt = 1.0f / fps;
+        for (int i = 0; i < barCount; i++) {
+            float target = targetHeights[i];
+            float current = barHeights[i];
+            float speed = (target > current) ? attackSpeed : decaySpeed;
+            float alpha = 1.0f - (float) Math.exp(-speed * dt);             //Smoothing factor
+            barHeights[i] = current + (target - current) * alpha;
+        }
     }
 
     //TODO implement sliding

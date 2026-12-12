@@ -10,18 +10,31 @@ import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.awt.event.*;
+import java.net.URL;
+
 import com.formdev.flatlaf.FlatDarkLaf;
 
 //since jul 31
 public class Main {
     public static void main(String[] args) {
+        System.setProperty("apple.awt.application.name", "Spectra");
+
+        URL dockUrl = Main.class.getResource("/icons/applogo.png");
+        if (dockUrl != null && Taskbar.isTaskbarSupported()) {
+            Taskbar taskbar = Taskbar.getTaskbar();
+            if (taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) {
+                taskbar.setIconImage(new ImageIcon(dockUrl).getImage());
+            }
+        }
+        FlatDarkLaf.setup();
+
+
         Main m = new Main();
         m.run();
     }
 
     public void run() {
-        FlatDarkLaf.setup();
-        JFrame f = new JFrame("Audio Visualizer");
+        JFrame f = new JFrame("Spectra");
         MainPanel p = new MainPanel(f);
         f.add(p);
 
@@ -67,7 +80,7 @@ class MainPanel extends JPanel {
 
         songTitle = new JLabel("No song selected");
         songTitle.setForeground(Color.WHITE);
-        songTitle.setFont(new Font("Andale Mono", Font.PLAIN, 20));
+        songTitle.setFont(new Font("Trebuchet MS", Font.BOLD, 20));
 
         pan.add(songTitle);
         return pan;
@@ -80,7 +93,7 @@ class MainPanel extends JPanel {
 
             JLabel timeStamp = new JLabel("0:00/0:00");
             timeStamp.setForeground(Color.WHITE);
-            timeStamp.setFont(new Font("Andale Mono", Font.PLAIN, 25));
+            timeStamp.setFont(new Font("Trebuchet MS", Font.PLAIN, 25));
 
             JSlider songSlider = new JSlider(0, 100, 0);
             songSlider.addMouseListener(new MouseAdapter() {
@@ -132,7 +145,7 @@ class MainPanel extends JPanel {
                 }
             });
             play.setEnabled(false);
-            play.setFont(new Font("Menlo", Font.PLAIN, 12));
+            play.setFont(new Font("Trebuchet MS", Font.PLAIN, 12));
 
             JButton selectFile = new JButton("Choose a file");
             selectFile.addActionListener(e -> {
@@ -155,8 +168,7 @@ class MainPanel extends JPanel {
 
                             visPan.initializeData(audioData);
 
-                            songTitle.setText("Selected: " + selectedFile.getName() + " (" +
-                                    selectedFile.getAbsolutePath() + ")");
+                            songTitle.setText("Selected: " + selectedFile.getName());
 
                             double durationSeconds = audioData.getDurationSeconds();
                             int durationMillis = (int) Math.round(durationSeconds * 1000);
@@ -177,41 +189,41 @@ class MainPanel extends JPanel {
                     }
                 }
             });
-            selectFile.setFont(new Font("Menlo", Font.PLAIN, 12));
+            selectFile.setFont(new Font("Trebuchet MS", Font.PLAIN, 12));
 
             JMenuBar modes = new JMenuBar();
             JMenu modeMenu = new JMenu("Visualizer Mode");
-            modeMenu.setFont(new Font("Menlo", Font.PLAIN, 12));
+            modeMenu.setFont(new Font("Trebuchet MS", Font.PLAIN, 12));
             JMenuItem bar = new JMenuItem("Bars");
             bar.addActionListener(e -> {
                 visPan.setMode(VisualizerMode.BAR);
             });
-            bar.setFont(new Font("Menlo", Font.PLAIN, 12));
+            bar.setFont(new Font("Trebuchet MS", Font.PLAIN, 12));
             JMenuItem wave = new JMenuItem("Waveform");
             wave.addActionListener(e -> {
                 visPan.setMode(VisualizerMode.WAVE);
             });
-            wave.setFont(new Font("Menlo", Font.PLAIN, 12));
+            wave.setFont(new Font("Trebuchet MS", Font.PLAIN, 12));
             JMenuItem circle = new JMenuItem("Circular Waveform");
             circle.addActionListener(e -> {
                 visPan.setMode(VisualizerMode.CIRCLE_WAVE);
             });
-            circle.setFont(new Font("Menlo", Font.PLAIN, 12));
+            circle.setFont(new Font("Trebuchet MS", Font.PLAIN, 12));
             JMenuItem barReflected = new JMenuItem("Reflected Bars");
             barReflected.addActionListener(e -> {
                 visPan.setMode(VisualizerMode.BAR_REFLECTED);
             });
-            barReflected.setFont(new Font("Menlo", Font.PLAIN, 12));
+            barReflected.setFont(new Font("Trebuchet MS", Font.PLAIN, 12));
             JMenuItem waveReflected = new JMenuItem("Reflected Waveform");
             waveReflected.addActionListener(e -> {
                 visPan.setMode(VisualizerMode.WAVE_REFLECTED);
             });
-            waveReflected.setFont(new Font("Menlo", Font.PLAIN, 12));
+            waveReflected.setFont(new Font("Trebuchet MS", Font.PLAIN, 12));
             JMenuItem waveFilled = new JMenuItem("Filled Reflected Waveform");
             waveFilled.addActionListener(e -> {
                 visPan.setMode(VisualizerMode.WAVE_FILLED);
             });
-            waveFilled.setFont(new Font("Menlo", Font.PLAIN, 12));
+            waveFilled.setFont(new Font("Trebuchet MS", Font.PLAIN, 12));
             modeMenu.add(bar);
             modeMenu.add(wave);
             modeMenu.add(circle);
@@ -231,7 +243,7 @@ class MainPanel extends JPanel {
                     rainbowToggle.setText("Rainbow: OFF");
                 }
             });
-            rainbowToggle.setFont(new Font("Menlo", Font.PLAIN, 12));
+            rainbowToggle.setFont(new Font("Trebuchet MS", Font.PLAIN, 12));
 
             add(selectFile);
             add(play);

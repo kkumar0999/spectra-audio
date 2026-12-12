@@ -412,19 +412,19 @@ public class VisualizerPanel extends JPanel {
     private void drawBars(Graphics2D g2d, boolean reflect) {
         int width = getWidth();
         int height = getHeight() / 2;
-        int barWidth = (width / barCount) - 2;
+        int barWidth = width / barCount;
 
         for(int i = 0; i < barCount; i++) {
             float val = scaleValue(barHeights[i]); //To make it pop
             int barHeight = (int)(val * height);
 
-            int x = i * (barWidth + 2);
+            int x = i * (barWidth + 1);
             int y = height - (barHeight + 5);
 
-            g2d.fillRect(x, y, barWidth, barHeight + 5);
+            g2d.fillRoundRect(x, y, barWidth, barHeight + 5, 5, 5);
 
             if(reflect) {
-                g2d.fillRect(x, height, barWidth, barHeight + 5);
+                g2d.fillRoundRect(x, height, barWidth, barHeight + 5, 5, 5);
             }
         }
     }

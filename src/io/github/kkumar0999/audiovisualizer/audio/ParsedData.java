@@ -3,7 +3,7 @@ package io.github.kkumar0999.audiovisualizer.audio;
 import java.util.Arrays;
 
 //aug 4
-public class AudioFileInfo {
+public class ParsedData {
     private final int numChannels;
     private final int sampleRate;
     private final int byteRate;
@@ -16,7 +16,7 @@ public class AudioFileInfo {
     private final byte[] bytes;
     private final float[][] channels;
 
-    private AudioFileInfo(Builder b) {
+    private ParsedData(Builder b) {
         numChannels = b.numChannels;
         sampleRate = b.sampleRate;
         byteRate = b.byteRate;
@@ -96,8 +96,8 @@ public class AudioFileInfo {
             return this;
         }
 
-        public AudioFileInfo build() {
-            return new AudioFileInfo(this);
+        public ParsedData build() {
+            return new ParsedData(this);
         }
     }
 
@@ -137,7 +137,20 @@ public class AudioFileInfo {
         return Arrays.copyOf(bytes, bytes.length);
     }
 
+    public byte[] getBytesUnsafe() {
+        return bytes;
+    }
+
     public float[][] getChannels() {
-        return Arrays.copyOf(channels, channels.length);
+        float[][] copy = new float[channels.length][];
+        for(int i = 0; i < channels.length; i++) {
+            float[] channel = channels[i];
+            copy[i] = Arrays.copyOf(channel, channel.length);
+        }
+        return copy;
+    }
+
+    public float[][] getChannelsUnsafe() {
+        return channels;
     }
 }

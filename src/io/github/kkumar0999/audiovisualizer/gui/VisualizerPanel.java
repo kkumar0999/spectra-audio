@@ -97,7 +97,12 @@ public class VisualizerPanel extends JPanel {
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() {
-                precomputeFrames();
+                try {
+                    precomputeFrames();
+                }
+                catch(Throwable t) {
+                    t.printStackTrace();
+                }
                 return null;
             }
 
@@ -111,7 +116,7 @@ public class VisualizerPanel extends JPanel {
     //TODO make work for other types of encoding, finish
     private void loadAudioData() {
         AudioFormat format = audioData.getFormat();
-        byte[] rawBytes = audioData.getRawBytes();
+        byte[] rawBytes = audioData.getRawBytesUnsafe();
 
         ByteArrayInputStream bais = new ByteArrayInputStream(rawBytes);
         AudioInputStream audioStream = new AudioInputStream(bais, format, rawBytes.length);
@@ -136,8 +141,6 @@ public class VisualizerPanel extends JPanel {
             return;
         }
 
-        long tStart = System.nanoTime();    //TODO remove
-
 
         pollFrame++;    //Polls 1 time per 2 seconds
         pollFrame = pollFrame % (fps * 2);
@@ -155,13 +158,6 @@ public class VisualizerPanel extends JPanel {
         t = t % (2 * Math.PI);
         updateBarHeights();
         repaint();
-
-
-        //TODO remove
-        long elapsedMs = (System.nanoTime() - tStart) / 1_000_000L;
-        if (elapsedMs > 16) {
-            System.out.println("Slow update: " + elapsedMs + " ms | pollFrame=" + pollFrame + " | pos=" + pos);
-        }
     }
 
     private long getMicrosecondPosition() {
@@ -233,9 +229,37 @@ public class VisualizerPanel extends JPanel {
         }
     }
 
+    private float[] averageChannels() {
+        int numChannels = audioData.getNumChannels();
+        float[] channel0 = audioData.getChannelUnsafe(0);
+
+        if(numChannels == 1) {
+            return channel0;
+        }
+
+        int totalFrames = channel0.length;             //Total frames
+        float[][] channels = new float[numChannels][];
+        channels[0] = channel0;
+        for(int i = 1; i < numChannels; i++) {
+            channels[i] = audioData.getChannelUnsafe(i);
+        }
+
+        float[] avg = new float[totalFrames];
+        for(int i = 0; i < totalFrames; i++) {
+            float total = 0.0f;
+            for(int j = 0; j < numChannels; j++) {
+                float[] channel = channels[j];
+                total += channel[i];
+            }
+            avg[i] = total / numChannels;
+        }
+
+        return avg;
+    }
+
     //TODO make work for multiple channels
     private void precomputeFrames() {
-        float[] channel = audioData.getChannel(0);
+        float[] channel = averageChannels();
         int sampleRate = audioData.getSampleRate();
         int totalSamples = channel.length;
         frameStep = (int)(sampleRate * (1.0 / fps));
@@ -243,6 +267,7 @@ public class VisualizerPanel extends JPanel {
         totalFrames = totalSamples / frameStep;
         precomputedFrames = new float[totalFrames * barCount];
 
+        //FFT math
         float[] real = new float[windowSize];
         float[] imag = new float[windowSize];
         float[] magnitudes = new float[windowSize / 2];
@@ -268,6 +293,7 @@ public class VisualizerPanel extends JPanel {
                 magnitudes[i] = (float) Math.sqrt(real[i] * real[i] + imag[i] * imag[i]);
             }
 
+            //Assigns magnitudes to bars
             int magsPerBar = magnitudes.length / barCount;
             for(int i = 0; i < barCount; i++) {
                 int start = i * magsPerBar;
@@ -275,6 +301,7 @@ public class VisualizerPanel extends JPanel {
                 currBarHeights[i] = getMaximumValue(magnitudes, start, end);
             }
 
+            //Normalizes magnitudes
             float max = getMaximumValue(currBarHeights);
             if(max > 0) {
                 for(int i = 0; i < currBarHeights.length; i++) {
@@ -282,6 +309,7 @@ public class VisualizerPanel extends JPanel {
                 }
             }
 
+            //Copies magnitudes into precomputed frames
             System.arraycopy(currBarHeights, 0, precomputedFrames, frameIndex * barCount, barCount);
         }
     }
@@ -318,7 +346,7 @@ public class VisualizerPanel extends JPanel {
         float[] channel = new float[audioData.getChannel(0).length];
         int numChannels = audioData.getNumChannels();
         for(int ch = 0; ch < numChannels; ch++) {
-            float[] chan = audioData.getChannel(ch);
+            float[] chan = audioData.getChannelUnsafe(ch);
             for(int i = 0; i < chan.length; i++) {
                 channel[i] += chan[i];
             }

@@ -1,11 +1,8 @@
 package io.github.kkumar0999.audiovisualizer.audio.wav;
 
-import io.github.kkumar0999.audiovisualizer.audio.AudioFileInfo;
+import io.github.kkumar0999.audiovisualizer.audio.ParsedData;
 import io.github.kkumar0999.audiovisualizer.audio.AudioFileParser;
-import io.github.kkumar0999.audiovisualizer.audio.wav.FormatChunk;
-import io.github.kkumar0999.audiovisualizer.audio.wav.WavAudioEncoding;
-import io.github.kkumar0999.audiovisualizer.audio.wav.WavChunk;
-import io.github.kkumar0999.audiovisualizer.audio.wav.WavFile;
+
 import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readUInt8;
 import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readInt16;
 import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readInt24;
@@ -15,7 +12,8 @@ import static io.github.kkumar0999.audiovisualizer.util.LittleEndian.readFloat64
 
 //aug 4
 public class WavFileParser implements AudioFileParser<WavFile> {
-    public AudioFileInfo getInfo(WavFile file) {
+    @Override
+    public ParsedData getParsedData(WavFile file) {
         FormatChunk fmt = (FormatChunk) file.getChunk("fmt");
         WavChunk data = file.getChunk("data");
 
@@ -31,7 +29,7 @@ public class WavFileParser implements AudioFileParser<WavFile> {
 
         double durationSeconds = calculateDuration(bytes, numChannels, bitsPerSample, sampleRate);
         float[][] channels = decodeChannels(bytes, numChannels, encoding, bitsPerSample);
-        return AudioFileInfo.start()
+        return ParsedData.start()
                 .numChannels(numChannels)
                 .sampleRate(sampleRate)
                 .byteRate(byteRate)

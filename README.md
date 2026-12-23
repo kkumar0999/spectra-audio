@@ -36,8 +36,9 @@ processing math used in the original project!) This repository contains the code
 - **Audio Analytics:** Utilize the full potential of the audio parser by adding in a debug mode or analytics mode for extra audio information.
 - **Video Export (FFmpeg):** Support rendering visuals and audio into exported video files.
 - **Broader Audio Support & Decibell:** Expand format/encoding support and continue decoupling audio handling into [Decibell](https://github.com/kkumar0999/decibell).
+- **QoL Features:** Features such as being able to load in recently played songs to improve user convenience.
 - **Code & Setup Polish:** Clean up shared file-loading helpers, add stronger error guards, and reorganize code.
-- **Improving Performance:** Look for other places to improve performance, such as adding safe and unsafe references for audio parser data.
+- **Improving Performance:** Add performance benchmarks to look for other places to improve performance, such as adding safe and unsafe references for audio parser data.
 - **Documentation:** Add detailed documentation for project building, as well as the actual code itself.
 - **Packaging Full Release:** Turn Spectra into a fully-fledged, downloadable app with a standalone release for easier distribution.
 
@@ -54,7 +55,7 @@ processing math used in the original project!) This repository contains the code
 - `README.md` - This file
 
 ## Getting Started
-> This section is currently a stub, and more detailed requirements and instructions will be added in the future.
+> Note: This section is currently a stub, and more detailed requirements and instructions will be added in the future.
 
 ### Prerequisites
 - Java Development Kit (JDK 25+) installed

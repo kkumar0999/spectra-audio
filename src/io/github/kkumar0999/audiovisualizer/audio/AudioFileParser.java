@@ -6,5 +6,5 @@ package io.github.kkumar0999.audiovisualizer.audio;
  * @param <T>
  */
 public interface AudioFileParser<T extends AudioFile> {
-    AudioFileInfo getInfo(T file);
+    ParsedData getParsedData(T file);
 }

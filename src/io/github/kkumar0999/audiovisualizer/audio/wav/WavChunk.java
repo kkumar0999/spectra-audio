@@ -26,4 +26,8 @@ public class WavChunk {
     public byte[] getPayload() {
         return Arrays.copyOf(payload, payload.length);
     }
+
+    public byte[] getPayloadUnsafe() {
+        return payload;
+    }
 }
